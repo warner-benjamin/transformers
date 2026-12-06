@@ -427,10 +427,7 @@ class PeftAdapterMixin:
         # Retrieve the name or path of the model, one could also use self.config._name_or_path
         # but to be consistent with what we do in PEFT: https://github.com/huggingface/peft/blob/6e783780ca9df3a623992cc4d1d665001232eae0/src/peft/mapping.py#L100
         adapter_config.base_model_name_or_path = self.__dict__.get("name_or_path", None)
-        # Like load_adapter, resolve pre-rename MLP targets before injecting adapters on ModernBERT.
-        # In particular, the legacy suffix "Wo" matches both attention and MLP output projections.
-        if self.config.model_type in {"modernbert", "modernbert-decoder"}:
-            remap_adapter_target_modules(self, adapter_config, get_model_conversion_mapping(self, add_legacy=False))
+        # TODO: WE NEED TO APPLY OUR DYNAMIC WEIGHT CONVERSION AT SOME POINT HERE!
         inject_adapter_in_model(adapter_config, self, adapter_name)
 
         self.set_adapter(adapter_name)
