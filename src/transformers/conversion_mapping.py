@@ -2605,12 +2605,6 @@ def _build_checkpoint_conversion_mapping():
     mapping["granitemoeshared"] = mapping["granitemoe"].copy() + granitemoe_shared_mlp_renames
     mapping["granitemoehybrid"] = mapping["granitemoe"].copy() + granitemoe_shared_mlp_renames
     mapping["granitemoe_swa"] = granitemoe_shared_mlp_renames.copy()
-    modernbert_mlp_renames = [
-        WeightRenaming(r"\.mlp\.Wi\.", ".mlp.gate_up_proj."),
-        WeightRenaming(r"\.mlp\.Wo\.", ".mlp.down_proj."),
-    ]
-    mapping["modernbert"] = modernbert_mlp_renames
-    mapping["modernbert-decoder"] = modernbert_mlp_renames.copy()
     mapping["starcoder2"] = [
         WeightRenaming(r"\.mlp\.c_fc\.", ".mlp.up_proj."),
         WeightRenaming(r"\.mlp\.c_proj\.", ".mlp.down_proj."),

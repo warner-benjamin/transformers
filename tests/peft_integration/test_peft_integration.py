@@ -315,6 +315,35 @@ class PeftIntegrationTester(unittest.TestCase, PeftTesterMixin):
                 f"(expected uniform {expected}, got first values {p.flatten()[:4].tolist()})",
             )
 
+    def test_load_dora_adapter_restores_magnitude_weights(self):
+        import copy
+
+        from peft import LoraConfig, get_peft_model
+
+        from transformers import LlamaConfig, LlamaModel
+
+        config = LlamaConfig(
+            vocab_size=32, hidden_size=32, intermediate_size=64, num_hidden_layers=1, num_attention_heads=4
+        )
+        base_model = LlamaModel(config)
+        model = get_peft_model(
+            copy.deepcopy(base_model),
+            LoraConfig(r=4, target_modules=["q_proj"], use_dora=True, init_lora_weights=False),
+        ).eval()
+        magnitude = model.get_base_model().layers[0].self_attn.q_proj.lora_magnitude_vector["default"].weight
+        input_ids = torch.tensor([[1, 4, 6, 2]])
+        with tempfile.TemporaryDirectory() as adapter_path, torch.no_grad():
+            magnitude.fill_(0.5)
+            expected = model(input_ids=input_ids).last_hidden_state
+            model.save_pretrained(adapter_path)
+
+            info = base_model.load_adapter(adapter_path, adapter_name="loaded")
+            self.assertFalse(info.missing_keys)
+            self.assertFalse(info.unexpected_keys)
+            reloaded_magnitude = base_model.layers[0].self_attn.q_proj.lora_magnitude_vector["loaded"].weight
+            torch.testing.assert_close(reloaded_magnitude, magnitude, rtol=0, atol=0)
+            torch.testing.assert_close(base_model(input_ids=input_ids).last_hidden_state, expected, rtol=0, atol=0)
+
     def test_peft_load_adapter_non_moe_conversion_mapped_model(self):
         """
         Regression test for a `KeyError` in `_convert_peft_config_moe` when the base model's `model_type`
