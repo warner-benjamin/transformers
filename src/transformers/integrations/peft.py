@@ -243,6 +243,12 @@ class PeftAdapterMixin:
         # older ones.
         remap_adapter_target_modules(self, peft_config, weight_conversions)
         peft_weight_conversions = build_peft_weight_mapping(weight_conversions, adapter_name, peft_config=peft_config)
+        if getattr(peft_config, "use_dora", False):
+            # PEFT saves DoRA magnitudes without ".weight" for backward compatibility.
+            # Restore the suffix before the adapter name and model-specific conversions are applied.
+            peft_weight_conversions.insert(
+                0, WeightRenaming(r"\.lora_magnitude_vector$", ".lora_magnitude_vector.weight")
+            )
         peft_weight_conversions += swap_halves_adapter_conversions(weight_conversions, adapter_name)
 
         if not hotswap:
