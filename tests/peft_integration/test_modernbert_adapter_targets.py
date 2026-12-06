@@ -22,7 +22,6 @@ from transformers.testing_utils import require_peft, require_torch
 
 
 @require_torch
-@require_peft
 class ModernBertAdapterTargetTest(unittest.TestCase):
     def _model_variants(self):
         for model_class, config_class, attention_targets in (
@@ -50,6 +49,7 @@ class ModernBertAdapterTargetTest(unittest.TestCase):
             actual, {f"layers.{i}.{name}" for i in range(model.config.num_hidden_layers) for name in expected}
         )
 
+    @require_peft
     def test_legacy_targets_in_both_apis(self):
         from peft import LoraConfig, get_peft_model
 
@@ -74,6 +74,7 @@ class ModernBertAdapterTargetTest(unittest.TestCase):
                             model.add_adapter(lora_config)
                         self._assert_lora_targets(model, expected)
 
+    @require_peft
     def test_legacy_checkpoint_loads_in_both_apis(self):
         import torch
         from peft import LoraConfig, PeftModel, get_peft_model
@@ -111,3 +112,26 @@ class ModernBertAdapterTargetTest(unittest.TestCase):
                         torch.testing.assert_close(
                             model(input_ids=input_ids).last_hidden_state, expected_hidden_states, rtol=0, atol=0
                         )
+
+    def test_stateful_activation_keeps_legacy_checkpoint_keys(self):
+        import torch
+
+        for model_class, config, _ in self._model_variants():
+            with self.subTest(model=model_class.__name__), tempfile.TemporaryDirectory() as path, torch.no_grad():
+                config.hidden_activation = "prelu"
+                model = model_class(config).eval()
+                for i, layer in enumerate(model.layers):
+                    self.assertEqual(
+                        list(dict(layer.mlp.named_parameters())),
+                        ["Wi.weight", "act.weight", "Wo.weight"],
+                    )
+                    layer.mlp.act.weight.fill_(0.6 + i * 0.1)
+                input_ids = torch.tensor([[1, 4, 6, 2]])
+                expected = model(input_ids=input_ids).last_hidden_state
+                model.save_pretrained(path)
+                loaded, info = model_class.from_pretrained(path, output_loading_info=True)
+                self.assertFalse(info["missing_keys"])
+                self.assertFalse(info["unexpected_keys"])
+                for original, reloaded in zip(model.layers, loaded.layers):
+                    torch.testing.assert_close(reloaded.mlp.act.weight, original.mlp.act.weight, rtol=0, atol=0)
+                torch.testing.assert_close(loaded(input_ids=input_ids).last_hidden_state, expected, rtol=0, atol=0)

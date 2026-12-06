@@ -80,15 +80,15 @@ class ModernBertMLP(nn.Module):
     def __init__(self, config: ModernBertConfig):
         super().__init__()
         self.config = config
-        # Keep the registered names: direct PEFT target matching uses these paths.
+        # Preserve legacy module paths for adapters and stateful activations.
         self.Wi = nn.Linear(config.hidden_size, int(config.intermediate_size) * 2, bias=config.mlp_bias)
+        self.act = ACT2FN[config.hidden_activation]
+        self.drop = nn.Dropout(config.mlp_dropout)
         self.Wo = nn.Linear(config.intermediate_size, config.hidden_size, bias=config.mlp_bias)
-        self.act_fn = ACT2FN[config.hidden_activation]
-        self.dropout = nn.Dropout(config.mlp_dropout)
 
     def forward(self, hidden_states: torch.Tensor) -> torch.Tensor:
         gate, up = self.Wi(hidden_states).chunk(2, dim=-1)
-        return self.Wo(self.dropout(self.act_fn(gate) * up))
+        return self.Wo(self.drop(self.act(gate) * up))
 
 
 class ModernBertRotaryEmbedding(nn.Module):
